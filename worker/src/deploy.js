@@ -24,7 +24,9 @@ const deployProject = async (data, log) => {
     fs.mkdirSync(buildDir, { recursive: true });
 
     const cloneUrl = `https://${githubToken}@github.com/${repoFullName}.git`;
-    await simpleGit().clone(cloneUrl, buildDir, ['--branch', branch, '--depth', '1']);
+    await simpleGit()
+      .env({ ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' })
+      .clone(cloneUrl, buildDir, ['--branch', branch, '--depth', '1']);
     log('Repository cloned successfully');
 
     log('Detecting project type...');
@@ -47,7 +49,7 @@ const deployProject = async (data, log) => {
     return { success: true, imageTag, port };
 
   } catch (err) {
-    log(`Deployment failed: ${err.message}`, 'error');
+    log(`Deployment failed: ${err.message}`);
     throw err;
   } finally {
     try {

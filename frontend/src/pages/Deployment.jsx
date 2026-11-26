@@ -48,7 +48,7 @@ const Deployment = () => {
     socketRef.current = socket;
 
     socket.on('connect', () => {
-      setStatus('connected');
+      setStatus(prev => (prev === 'connecting' ? 'connected' : prev));
       // Join the room for this specific deployment
       // Only logs for THIS deployment come through
       socket.emit('watch:deployment', deploymentId);
@@ -85,6 +85,25 @@ const Deployment = () => {
       socket.disconnect();
     };
   }, [deploymentId]);
+
+  useEffect(() => {
+  const loadSnapshot = async () => {
+    try {
+      const { data } = await api.get(`/deploy/detail/${deploymentId}`);
+      const lines = (data.logs || []).map(message => ({
+        message,
+        type: 'log',
+        timestamp: data.createdAt
+      }));
+      setLogs(prev => [...prev, ...lines]);
+      if (data.status === 'running') setStatus('success');
+      else if (data.status === 'failed') setStatus('error');
+    } catch (err) {
+      console.error('Snapshot load failed:', err.message);
+    }
+  };
+  loadSnapshot();
+}, [deploymentId]);
 
   const fetchHistory = async () => {
     try {

@@ -28,9 +28,10 @@ router.post('/analyze/:deploymentId', requireAuth, async (req, res) => {
 
     // Build the log text to send to Groq
     const logText = logs
-      .map(l => l.message)
-      .filter(Boolean)
-      .join('\n');
+    .map(l => l.message)
+    .filter(Boolean)
+    .slice(-150)
+    .join('\n');
 
     const prompt = `You are a DevOps expert helping a developer understand why their deployment failed.
 
@@ -49,7 +50,7 @@ Keep your response concise, friendly, and practical. No jargon without explanati
 
     const completion = await groq.chat.completions.create({
       messages: [{ role: 'user', content: prompt }],
-      model: 'llama3-8b-8192',
+      model: process.env.GROQ_MODEL || 'llama-3.1-8b-instant',
       max_tokens: 500,
       temperature: 0.3
     });

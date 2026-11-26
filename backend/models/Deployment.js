@@ -31,7 +31,7 @@ const deploymentSchema = new mongoose.Schema({
   // What happened during this deployment
   status: {
     type: String,
-    enum: ['queued', 'building', 'running', 'failed', 'rolled_back'],
+    enum: ['queued', 'building', 'running', 'failed', 'rolled_back', 'superseded'],
     default: 'queued'
   },
 

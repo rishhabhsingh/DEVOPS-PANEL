@@ -120,6 +120,25 @@ router.post('/', requireAuth, async (req, res) => {
   }
 });
 
+router.get('/detail/:deploymentId', requireAuth, async (req, res) => {
+  try {
+    const d = await Deployment.findOne({
+      _id: req.params.deploymentId,
+      userId: req.user._id
+    });
+    if (!d) return res.status(404).json({ error: 'Not found' });
+    res.json({
+      status: d.status,
+      logs: d.logs,
+      createdAt: d.createdAt,
+      imageTag: d.imageTag,
+      port: d.port
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 router.get('/:projectId/history', requireAuth, async (req, res) => {
   try {
     const deployments = await Deployment.find({
