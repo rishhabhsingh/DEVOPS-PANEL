@@ -1,5 +1,7 @@
 const Docker = require('dockerode');
-const { simpleGit } = require('simple-git');
+const { execFile } = require('child_process');
+const { promisify } = require('util');
+const execFileAsync = promisify(execFile);
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -24,9 +26,15 @@ const deployProject = async (data, log) => {
     fs.mkdirSync(buildDir, { recursive: true });
 
     const cloneUrl = `https://${githubToken}@github.com/${repoFullName}.git`;
-    await simpleGit()
-      .env({ ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' })
-      .clone(cloneUrl, buildDir, ['--branch', branch, '--depth', '1']);
+    // Clean environment: no askpass helpers, no prompts, no credential manager popups
+    const gitEnv = { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' };
+    delete gitEnv.GIT_ASKPASS;
+    delete gitEnv.SSH_ASKPASS;
+    await execFileAsync(
+      'git',
+      ['-c', 'credential.helper=', 'clone', '--depth', '1', '--branch', branch, cloneUrl, buildDir],
+      { env: gitEnv, timeout: 120000 }
+    );
     log('Repository cloned successfully');
 
     log('Detecting project type...');

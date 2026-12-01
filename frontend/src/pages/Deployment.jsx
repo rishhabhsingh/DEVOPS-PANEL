@@ -151,7 +151,7 @@ const Deployment = () => {
     });
     setAiAnalysis(data.explanation);
   } catch (err) {
-    setAiAnalysis('Analysis failed. Please try again.');
+    setAiAnalysis('Analysis failed: ' + (err.response?.data?.error || err.message));
   } finally {
     setAnalyzing(false);
   }
