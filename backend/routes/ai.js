@@ -5,13 +5,26 @@ const Deployment = require('../models/Deployment');
 const { requireAuth } = require('./repos');
 require('dotenv').config();
 
-const MODELS = [
+const ANSI_PATTERN = /\u001b\[[0-9;]*[A-Za-z]/g;
+
+// Models we'd like to use first, if Groq still offers them
+const PREFERRED = [
   process.env.GROQ_MODEL,
-  'llama-3.1-8b-instant',
-  'llama-3.3-70b-versatile'
+  'openai/gpt-oss-20b',
+  'openai/gpt-oss-120b',
+  'qwen/qwen3-32b'
 ].filter(Boolean);
 
-const ANSI_PATTERN = /\u001b\[[0-9;]*[A-Za-z]/g;
+// Skip models that can't do text chat (speech, TTS, safety classifiers, agent systems)
+const NOT_CHAT = /whisper|orpheus|tts|guard|compound|embed/i;
+
+const pickModels = async (groq) => {
+  const list = await groq.models.list();
+  const available = list.data.map(m => m.id).filter(id => !NOT_CHAT.test(id));
+  const preferred = PREFERRED.filter(id => available.includes(id));
+  const rest = available.filter(id => !preferred.includes(id));
+  return [...preferred, ...rest].slice(0, 4);
+};
 
 router.post('/analyze/:deploymentId', requireAuth, async (req, res) => {
   try {
@@ -29,7 +42,6 @@ router.post('/analyze/:deploymentId', requireAuth, async (req, res) => {
       return res.status(404).json({ error: 'Deployment not found' });
     }
 
-    // Prefer logs sent by the browser, fall back to logs saved in MongoDB
     const fromBody = (req.body.logs || []).map(l => l.message);
     const lines = (fromBody.length ? fromBody : deployment.logs || [])
       .filter(Boolean)
@@ -54,17 +66,20 @@ Explain, concisely and in plain English:
 3. How to fix it (specific steps)`;
 
     const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
-    let lastError = null;
+    const models = await pickModels(groq);
+    console.log('Groq models to try:', models.join(', '));
 
-    for (const model of MODELS) {
+    let lastError = null;
+    for (const model of models) {
       try {
         const completion = await groq.chat.completions.create({
           messages: [{ role: 'user', content: prompt }],
           model,
-          max_tokens: 500,
+          max_tokens: 1500, // reasoning models spend tokens thinking, so leave headroom
           temperature: 0.3
         });
         const explanation = completion.choices[0]?.message?.content;
+        if (!explanation) throw new Error('Empty response');
         console.log(`AI analysis OK with model: ${model}`);
         return res.json({ explanation, model });
       } catch (err) {

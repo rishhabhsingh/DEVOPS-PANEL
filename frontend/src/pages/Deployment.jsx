@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useParams, useSearchParams, useNavigate, Link } from 'react-router-dom';
+import ReactMarkdown from 'react-markdown';
 import { io } from 'socket.io-client';
 import api from '../lib/api';
 
@@ -256,9 +257,24 @@ const Deployment = () => {
 
     {aiAnalysis && (
       <div className="bg-[#0f0f0f] rounded-xl p-4 space-y-3">
-        <div className="text-gray-300 text-sm leading-relaxed whitespace-pre-wrap">
-          {aiAnalysis}
-        </div>
+        <div className="text-gray-300 text-sm leading-relaxed">
+  <ReactMarkdown
+    components={{
+      p: ({ children }) => <p className="mb-3">{children}</p>,
+      strong: ({ children }) => <strong className="text-white font-semibold">{children}</strong>,
+      ol: ({ children }) => <ol className="list-decimal ml-5 mb-3 space-y-1">{children}</ol>,
+      ul: ({ children }) => <ul className="list-disc ml-5 mb-3 space-y-1">{children}</ul>,
+      code: ({ children }) => (
+        <code className="bg-black/50 text-green-400 px-1.5 py-0.5 rounded font-mono text-xs">{children}</code>
+      ),
+      pre: ({ children }) => (
+        <pre className="bg-black/50 p-3 rounded-lg mb-3 overflow-x-auto font-mono text-xs">{children}</pre>
+      ),
+    }}
+  >
+    {aiAnalysis}
+  </ReactMarkdown>
+</div>
         <button
           onClick={() => setAiAnalysis('')}
           className="text-gray-600 hover:text-gray-400 text-xs transition-colors"
