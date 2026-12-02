@@ -2,23 +2,47 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22><rect x=%222%22 y=%228%22 width=%2228%22 height=%2216%22 rx=%223%22 fill=%22%23FF7A3D%22/></svg>" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>DevOps Panel</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
       tailwind.config = {
         theme: {
-          extend: {}
+          extend: {
+            fontFamily: {
+              sans: ['"Bricolage Grotesque"', 'system-ui', 'sans-serif'],
+              mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace']
+            },
+            colors: {
+              sea: '#0B1736',
+              deck: '#13244F',
+              abyss: '#070F26',
+              cargo: '#FF7A3D',
+              lagoon: '#19C3B1',
+              sun: '#FFC93C',
+              tide: '#4C8DFF',
+              coral: '#FF4D6D',
+              moss: '#5BE37D',
+              iris: '#9B7BFF',
+              // Blue-tinted greys so every existing gray-* class matches the new palette
+              gray: {
+                300: '#BCC9E8',
+                400: '#9DB0DA',
+                500: '#8A9DCB',
+                600: '#6F83B5',
+                700: '#364B7C',
+                800: '#2A3F73',
+                900: '#1B2D5E'
+              }
+            }
+          }
         }
       }
     </script>
-    <style>
-      body { background-color: #0f0f0f; color: #e5e5e5; }
-      ::-webkit-scrollbar { width: 6px; }
-      ::-webkit-scrollbar-track { background: #1a1a1a; }
-      ::-webkit-scrollbar-thumb { background: #333; border-radius: 3px; }
-    </style>
   </head>
   <body>
     <div id="root"></div>

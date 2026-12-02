@@ -37,10 +37,14 @@ const deployProject = async (data, log) => {
     );
     log('Repository cloned successfully');
 
-    log('Detecting project type...');
-    const dockerfile = generateDockerfile(buildDir);
-    fs.writeFileSync(path.join(buildDir, 'Dockerfile'), dockerfile);
-    log('Dockerfile generated');
+    const ownDockerfile = path.join(buildDir, 'Dockerfile');
+if (fs.existsSync(ownDockerfile)) {
+  log('Found a Dockerfile in the repository, using it');
+} else {
+  log('No Dockerfile found, detecting project type...');
+  fs.writeFileSync(ownDockerfile, generateDockerfile(buildDir));
+  log('Dockerfile generated');
+}
 
     const imageTag = `devops-panel-${projectId}:${deploymentId}`;
     log(`Building Docker image: ${imageTag}`);
@@ -157,7 +161,7 @@ const stopOldContainer = async (docker, projectId, log) => {
 
 const runContainer = async (docker, imageTag, projectId, port, envVars, log) => {
   const env = (envVars || []).map(({ key, value }) => `${key}=${value}`);
-
+  if (!env.some(e => e.startsWith('PORT='))) env.push('PORT=3000');
   const container = await docker.createContainer({
     Image: imageTag,
     name: `project-${projectId}`,

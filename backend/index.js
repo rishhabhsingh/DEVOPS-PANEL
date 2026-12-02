@@ -4,6 +4,8 @@ const cookieParser = require('cookie-parser');
 const cors = require('cors');
 const { createServer } = require('http');
 const { Server } = require('socket.io');
+const { startProxy } = require('./proxy');
+const projectRoutes = require('./routes/projects');
 require('dotenv').config();
 
 const authRoutes = require('./routes/auth');
@@ -38,7 +40,7 @@ app.use('/repos', repoRoutes);
 app.use('/deploy', deployRoutes);
 app.use('/envvars', envVarRoutes);
 app.use('/ai', aiRoutes);
-
+app.use('/projects', projectRoutes);
 app.get('/health', (req, res) => {
   res.json({
     status: 'ok',
@@ -63,6 +65,7 @@ const start = async () => {
   try {
     await mongoose.connect(process.env.MONGO_URI);
     console.log('MongoDB connected');
+    startProxy(8080);
     httpServer.listen(process.env.PORT || 4000, () => {
       console.log(`Backend running on port ${process.env.PORT || 4000}`);
     });

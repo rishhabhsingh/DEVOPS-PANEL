@@ -6,6 +6,7 @@ const CryptoJS = require('crypto-js');
 const Project = require('../models/Project');
 const Deployment = require('../models/Deployment');
 const { requireAuth } = require('./repos');
+const { liveUrlFor } = require('../lib/liveUrl');
 require('dotenv').config();
 
 const deployQueue = new Queue('deployments', {
@@ -16,6 +17,9 @@ const decrypt = (ciphertext) => {
   const bytes = CryptoJS.AES.decrypt(ciphertext, process.env.ENCRYPTION_KEY);
   return bytes.toString(CryptoJS.enc.Utf8);
 };
+
+const decryptEnvVars = (envVars = []) =>
+  envVars.map(ev => ({ key: ev.key, value: decrypt(ev.value) }));
 
 const getNextPort = async () => {
   const lastProject = await Project.findOne({ port: { $exists: true } })
@@ -38,7 +42,7 @@ router.post('/', requireAuth, async (req, res) => {
 
     if (!project) {
       const port = await getNextPort();
-      const subdomain = `${repoName.toLowerCase()}-${Date.now()}`;
+      const subdomain = `${repoName.toLowerCase().replace(/[^a-z0-9-]/g, '-')}-${Date.now()}`;
       project = await Project.create({
         userId: req.user._id,
         repoName,
@@ -103,7 +107,7 @@ router.post('/', requireAuth, async (req, res) => {
       branch,
       githubToken,
       port: project.port,
-      envVars: project.envVars || []
+      envVars: decryptEnvVars(project.envVars)
     });
 
     res.json({
@@ -127,12 +131,14 @@ router.get('/detail/:deploymentId', requireAuth, async (req, res) => {
       userId: req.user._id
     });
     if (!d) return res.status(404).json({ error: 'Not found' });
+    const project = await Project.findById(d.projectId);
     res.json({
       status: d.status,
       logs: d.logs,
       createdAt: d.createdAt,
       imageTag: d.imageTag,
-      port: d.port
+      port: d.port,
+      liveUrl: project ? liveUrlFor(project.subdomain) : null
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -173,7 +179,7 @@ router.post('/rollback', requireAuth, async (req, res) => {
       projectId: project._id.toString(),
       imageTag: deployment.imageTag,
       port: project.port,
-      envVars: project.envVars || []
+      envVars: decryptEnvVars(project.envVars)
     });
 
     res.json({

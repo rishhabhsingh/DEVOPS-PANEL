@@ -3,6 +3,8 @@ import { useParams, useSearchParams, useNavigate, Link } from 'react-router-dom'
 import ReactMarkdown from 'react-markdown';
 import { io } from 'socket.io-client';
 import api from '../lib/api';
+import Navbar from '../components/Navbar';
+import StatusBadge from '../components/StatusBadge';
 
 // Log line colors based on content
 const getLogColor = (message) => {
@@ -24,7 +26,7 @@ const Deployment = () => {
   const [searchParams] = useSearchParams();
   const projectId = searchParams.get('projectId');
   const navigate = useNavigate();
-
+  const [liveUrl, setLiveUrl] = useState('');
   const [aiAnalysis, setAiAnalysis] = useState('');
   const [analyzing, setAnalyzing] = useState(false);
 
@@ -91,6 +93,7 @@ const Deployment = () => {
   const loadSnapshot = async () => {
     try {
       const { data } = await api.get(`/deploy/detail/${deploymentId}`);
+      setLiveUrl(data.liveUrl || '');
       const lines = (data.logs || []).map(message => ({
         message,
         type: 'log',
@@ -159,20 +162,14 @@ const Deployment = () => {
 };
 
   return (
-    <div className="min-h-screen bg-[#0f0f0f]">
+    <div className="min-h-screen bg-sea">
 
       {/* Navbar */}
-      <nav className="border-b border-gray-800 px-6 py-4
-                      flex items-center justify-between">
-        <Link to="/dashboard"
-          className="text-gray-400 hover:text-white transition-colors text-sm">
-          ← Back to dashboard
-        </Link>
-        <div className="text-white font-bold">🚀 DevOps Panel</div>
-        <span className={`text-sm font-medium ${statusColors[status]}`}>
-          {statusLabels[status]}
-        </span>
-      </nav>
+     <Navbar
+  back="/dashboard"
+  backLabel="Back to dashboard"
+  right={<span className={`text-sm font-medium ${statusColors[status]}`}>{statusLabels[status]}</span>}
+/>
 
       <div className="max-w-5xl mx-auto px-6 py-8 space-y-6">
 
@@ -189,14 +186,25 @@ const Deployment = () => {
   >
     ⚙ Env Vars
   </Link>
+  {status === 'success' && liveUrl && (
+  <a
+    href={liveUrl}
+    target="_blank"
+    rel="noreferrer"
+    className="text-sm bg-green-900/40 hover:bg-green-900/60 text-green-300
+               px-4 py-2 rounded-lg transition-colors"
+  >
+    ↗ Open live app
+  </a>
+)}
 </div>
 
         {/* Terminal */}
-        <div className="bg-[#0a0a0a] border border-gray-800 rounded-xl overflow-hidden">
+        <div className="bg-abyss border border-gray-800 rounded-xl overflow-hidden">
 
           {/* Terminal header */}
           <div className="flex items-center gap-2 px-4 py-3
-                          border-b border-gray-800 bg-[#111]">
+                          border-b border-gray-800 bg-sea">
             <div className="w-3 h-3 rounded-full bg-red-500"/>
             <div className="w-3 h-3 rounded-full bg-yellow-500"/>
             <div className="w-3 h-3 rounded-full bg-green-500"/>
@@ -232,7 +240,7 @@ const Deployment = () => {
 
           {/* AI Analysis — only shows when deployment fails */}
 {status === 'error' && (
-  <div className="bg-[#161616] border border-red-900/50 rounded-xl p-6 space-y-4">
+  <div className="bg-deck border border-red-900/50 rounded-xl p-6 space-y-4">
     <div className="flex items-center justify-between">
       <div className="space-y-1">
         <h2 className="text-white font-semibold flex items-center gap-2">
@@ -256,7 +264,7 @@ const Deployment = () => {
     </div>
 
     {aiAnalysis && (
-      <div className="bg-[#0f0f0f] rounded-xl p-4 space-y-3">
+      <div className="bg-sea rounded-xl p-4 space-y-3">
         <div className="text-gray-300 text-sm leading-relaxed">
   <ReactMarkdown
     components={{
@@ -293,7 +301,7 @@ const Deployment = () => {
               {history.map((dep) => (
                 <div
                   key={dep._id}
-                  className="bg-[#1a1a1a] border border-gray-800 rounded-xl
+                  className="bg-deck border border-gray-800 rounded-xl
                              p-4 flex items-center justify-between"
                 >
                   <div className="space-y-1">
@@ -301,17 +309,7 @@ const Deployment = () => {
                       <span className="text-white font-medium text-sm">
                         Version {dep.version}
                       </span>
-                      <span className={`text-xs px-2 py-0.5 rounded-full ${
-                        dep.status === 'running'
-                          ? 'bg-green-900/40 text-green-400'
-                          : dep.status === 'failed'
-                          ? 'bg-red-900/40 text-red-400'
-                          : dep.status === 'rolled_back'
-                          ? 'bg-gray-800 text-gray-400'
-                          : 'bg-blue-900/40 text-blue-400'
-                      }`}>
-                        {dep.status}
-                      </span>
+                      <StatusBadge status={dep.status} />
                     </div>
                     <p className="text-gray-500 text-xs">
                       {new Date(dep.createdAt).toLocaleString()}

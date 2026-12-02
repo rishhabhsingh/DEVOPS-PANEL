@@ -22,7 +22,7 @@ const rollbackDeployment = async (data, log) => {
     }
 
     const env = (envVars || []).map(({ key, value }) => `${key}=${value}`);
-
+    if (!env.some(e => e.startsWith('PORT='))) env.push('PORT=3000');
     const container = await docker.createContainer({
       Image: imageTag,
       name: `project-${projectId}`,
