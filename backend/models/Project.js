@@ -1,43 +1,32 @@
 const mongoose = require('mongoose');
 
 const projectSchema = new mongoose.Schema({
-
-  // Which user owns this project
-  userId: {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: 'User',
-    required: true
-  },
-
-  // GitHub repo details
-  repoName: { type: String, required: true },      // "my-app"
-  repoFullName: { type: String, required: true },  // "abhimanyu/my-app"
+  userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  name: String,
+  repoName: { type: String, required: true },
+  repoFullName: { type: String, required: true },
   branch: { type: String, default: 'main' },
 
-  // The live URL assigned to this project
-  // e.g. "my-app-abc123.yourdomain.com"
+  // Build & run settings (editable, like Vercel's project settings)
+  rootDir: { type: String, default: '' },
+  preset: { type: String, default: 'node' },
+  installCommand: { type: String, default: '' },
+  buildCommand: { type: String, default: '' },
+  startCommand: { type: String, default: '' },
+  outputDir: { type: String, default: '' },
+  containerPort: { type: Number, default: 3000 },
+  nodeVersion: { type: String, default: '20' },
+
   subdomain: { type: String, unique: true },
-
-  // Which port on the server this project's container runs on
-  // e.g. 3001, 3002, 3003...
-  port: { type: Number },
-
-  // Environment variables — stored encrypted, array of key-value pairs
-  envVars: [{
-    key: String,
-    value: String  // Always encrypted before saving
-  }],
-
-  // Current state of the project
+  port: Number,
+  envVars: [{ key: String, value: String }],
   status: {
     type: String,
     enum: ['idle', 'deploying', 'running', 'failed', 'stopped'],
     default: 'idle'
   },
-
   createdAt: { type: Date, default: Date.now },
   updatedAt: { type: Date, default: Date.now }
-
 });
 
 module.exports = mongoose.model('Project', projectSchema);

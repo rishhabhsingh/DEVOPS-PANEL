@@ -7,7 +7,8 @@ const STYLES = {
   superseded: 'bg-gray-800 text-gray-400',
   rolled_back: 'bg-gray-800 text-gray-400',
   idle: 'bg-gray-800 text-gray-400',
-  stopped: 'bg-gray-800 text-gray-400'
+  stopped: 'bg-gray-800 text-gray-400',
+  crashing: 'bg-coral/15 text-coral'
 };
 
 const PULSING = ['queued', 'building', 'deploying', 'running'];

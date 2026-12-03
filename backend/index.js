@@ -5,6 +5,7 @@ const cors = require('cors');
 const { createServer } = require('http');
 const { Server } = require('socket.io');
 const { startProxy } = require('./proxy');
+const importRoutes = require('./routes/import');
 const projectRoutes = require('./routes/projects');
 require('dotenv').config();
 
@@ -40,6 +41,7 @@ app.use('/repos', repoRoutes);
 app.use('/deploy', deployRoutes);
 app.use('/envvars', envVarRoutes);
 app.use('/ai', aiRoutes);
+app.use('/import', importRoutes);
 app.use('/projects', projectRoutes);
 app.get('/health', (req, res) => {
   res.json({

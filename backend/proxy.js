@@ -4,6 +4,15 @@ const Project = require('./models/Project');
 
 const proxy = httpProxy.createProxyServer({});
 
+// Every project shares one address over the tunnel, so mark responses as depending on the
+// project cookie. Without this, the browser reuses one project's page for all of them.
+proxy.on('proxyRes', (proxyRes) => {
+  const vary = proxyRes.headers['vary'];
+  if (!vary) proxyRes.headers['vary'] = 'Cookie';
+  else if (vary.trim() !== '*' && !/\bcookie\b/i.test(vary)) proxyRes.headers['vary'] = `${vary}, Cookie`;
+  if (!proxyRes.headers['cache-control']) proxyRes.headers['cache-control'] = 'no-cache';
+});
+
 proxy.on('error', (err, req, res) => {
   if (res && res.writeHead) {
     res.writeHead(502, { 'Content-Type': 'text/html' });
@@ -44,16 +53,17 @@ const startProxy = (port = 8080) => {
       const entry = req.url.match(/^\/_p\/([a-z0-9-]+)(\/.*)?$/);
       if (entry) {
         res.writeHead(302, {
-          'Set-Cookie': `dp_project=${entry[1]}; Path=/; HttpOnly; SameSite=Lax`,
-          Location: entry[2] || '/'
-        });
+  'Set-Cookie': `dp_project=${entry[1]}; Path=/; HttpOnly; SameSite=Lax`,
+  'Cache-Control': 'no-store',
+  Location: entry[2] || '/'
+});
         return res.end();
       }
 
       const target = await getPort(projectOf(req));
       if (!target) {
         res.writeHead(404, { 'Content-Type': 'text/html' });
-        return res.end('<h2>No project found for this address</h2>');
+        return res.end('<h2>No project selected</h2><p>Open the full link from your DevOps Panel dashboard. It ends with /_p/your-project.</p>');
       }
       proxy.web(req, res, { target: `http://127.0.0.1:${target}` });
     } catch (e) {

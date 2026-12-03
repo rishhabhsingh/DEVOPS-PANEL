@@ -31,7 +31,7 @@ const deploymentSchema = new mongoose.Schema({
   // What happened during this deployment
   status: {
     type: String,
-    enum: ['queued', 'building', 'running', 'failed', 'rolled_back', 'superseded'],
+    enum: ['queued', 'building', 'running', 'failed', 'rolled_back', 'superseded', 'stopped'],
     default: 'queued'
   },
 
@@ -43,6 +43,8 @@ const deploymentSchema = new mongoose.Schema({
 
   // Port this deployment's container is running on
   port: { type: Number },
+
+  containerPort: { type: Number },
 
   createdAt: { type: Date, default: Date.now },
 

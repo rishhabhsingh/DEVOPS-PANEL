@@ -78,7 +78,7 @@ const processJob = async (job) => {
       );
       await deploymentsCol().updateOne(
         { _id: oid(deploymentId) },
-        { $set: { status: 'running', imageTag: result.imageTag, port: result.port } }
+        { $set: { status: 'running', imageTag: result.imageTag, port: result.port, containerPort: result.containerPort } }
       );
       await projectsCol().updateOne(
         { _id: oid(projectId) },
