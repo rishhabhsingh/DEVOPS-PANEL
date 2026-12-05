@@ -2,11 +2,25 @@
 
 A self-hosted deployment platform. Connect a GitHub repository and it builds the repo into a Docker container, starts it without downtime, gives it a URL, streams the build logs live, and lets you roll back to an earlier version in one click.
 
-> **Demo video:** _add link here_
 >
-> **Showcase page:** _add the GitHub Pages link here after enabling Pages_
+> **Showcase page:** https://rishhabhsingh.github.io/DEVOPS-PANEL/
 >
-> **Screenshots:** _add 3 to 4 images to `docs/screenshots/` (import page, live logs, failed build with AI analysis, project dashboard) and link them here_
+> **Screenshots:** 
+>
+> Landing Page ![Landing Page](docs/screenshots/landing.png)
+>
+>Dashboard Page
+>![Dashboard Page](docs/screenshots/dashboard.png)
+>
+>Setting Page
+>![Setting Page](docs/screenshots/settings.png)
+>
+>Deployment Page
+>![Deployment Page](docs/screenshots/deployment.png)
+>
+>Project Setting Page
+>![Project Setting Page](docs/screenshots/projectsetting.png)
+
 
 ## What it does
 
