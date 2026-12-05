@@ -3,6 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import api from '../lib/api';
 import Navbar from '../components/Navbar';
 import StatusBadge from '../components/StatusBadge';
+import DiskCard from '../components/DiskCard';
 
 const CONTAINER_COLORS = ['#FF7A3D', '#19C3B1', '#FFC93C', '#4C8DFF', '#FF4D6D', '#9B7BFF'];
 const colorFor = (name = '') => {
@@ -136,6 +137,8 @@ const Dashboard = () => {
         )}
       />
 
+        {tab === 'projects' && !loading && <DiskCard />} 
+        
       <main className="max-w-5xl mx-auto px-6 py-8 space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex gap-1 bg-deck border border-gray-800 rounded-xl p-1 w-fit">

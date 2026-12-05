@@ -20,7 +20,10 @@ const DEFAULTS = {
   rootDir: '', preset: 'node', installCommand: '', buildCommand: '',
   startCommand: '', outputDir: '', containerPort: 3000, nodeVersion: '20'
 };
+// How long the old version keeps running after traffic has switched to the new one
+const DRAIN_MS = Math.max(0, Number(process.env.DRAIN_SECONDS ?? 10)) * 1000;
 
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const safeRel = (p = '') => String(p).replace(/\\/g, '/').split('/').filter(s => s && s !== '.' && s !== '..').join('/');
 
 const resolveInside = (base, rel) => {
@@ -30,6 +33,19 @@ const resolveInside = (base, rel) => {
   return target;
 };
 
+// ───────── blue/green slots ─────────
+const otherSlot = (slot) => (slot === 'a' ? 'b' : 'a');
+const slotInfo = (projectId, slotState, slot) =>
+  slot === 'b'
+    ? { name: `project-${projectId}-b`, port: slotState.altPort }
+    : { name: `project-${projectId}`, port: slotState.port };
+
+const removeContainer = (name) =>
+  docker.getContainer(name).remove({ force: true }).catch((err) => {
+    if (err.statusCode !== 404) throw err;
+  });
+
+// ───────── Dockerfile generation ─────────
 const nginxConf = (port, spa) => `server {
   listen ${port};
   root /usr/share/nginx/html;
@@ -94,10 +110,15 @@ const generateDockerfile = (s, buildArgs) => {
   return { dockerfile: lines.filter(Boolean).join('\n') + '\n', extra };
 };
 
-const deployProject = async (data, log) => {
-  const { deploymentId, projectId, repoFullName, branch, githubToken, port, envVars = [] } = data;
+// ───────── deploy ─────────
+// data.slotState = { activeSlot, port, altPort } is read from the database by the worker when the job starts.
+// `meta` is filled in with commit info so the worker can save it even if the deploy fails.
+const deployProject = async (data, log, meta = {}) => {
+  const { deploymentId, projectId, repoFullName, branch, githubToken, envVars = [], slotState } = data;
   const s = { ...DEFAULTS, ...(data.settings || {}) };
   const buildDir = path.join(CLONE_BASE, deploymentId);
+  const imageTag = `devops-panel-${projectId}:${deploymentId}`;
+  let imageBuilt = false;
 
   try {
     log('Cloning repository...');
@@ -115,19 +136,26 @@ const deployProject = async (data, log) => {
     );
     log(`Cloned ${repoFullName} (${branch})`);
 
-    // Vercel's "Root Directory"
+    try {
+      const head = await execFileAsync('git', ['-C', buildDir, 'log', '-1', '--pretty=%H%n%s']);
+      const [hash, ...msg] = head.stdout.trim().split('\n');
+      meta.commitHash = hash;
+      meta.commitMessage = msg.join(' ').slice(0, 200);
+      log(`Commit ${hash.slice(0, 7)}: ${meta.commitMessage}`);
+    } catch { /* commit info is optional */ }
+
     const contextDir = resolveInside(buildDir, s.rootDir);
     if (!fs.existsSync(contextDir) || !fs.statSync(contextDir).isDirectory()) {
       throw new Error(`Root directory "${s.rootDir}" was not found in the repository`);
     }
     const files = fs.readdirSync(contextDir);
     log(`Root directory: ./${safeRel(s.rootDir)}`);
-    log(`Preset: ${s.preset}`);
 
     if (['node', 'next', 'spa'].includes(s.preset) && !files.includes('package.json') && files.includes('Dockerfile')) {
-  log('No package.json here, but the repository has a Dockerfile, so I am using it instead');
-  s.preset = 'dockerfile';
-}
+      log('No package.json here, but the repository has a Dockerfile, so I am using it instead');
+      s.preset = 'dockerfile';
+    }
+    log(`Preset: ${s.preset}`);
 
     if (['node', 'next', 'spa'].includes(s.preset) && !files.includes('package.json')) {
       throw new Error(
@@ -145,7 +173,7 @@ const deployProject = async (data, log) => {
       if (!files.includes('Dockerfile')) {
         throw new Error('Preset is "Dockerfile" but there is no Dockerfile in the root directory');
       }
-      log("Using the Dockerfile from your repository");
+      log('Using the Dockerfile from your repository');
     } else {
       const { dockerfile, extra } = generateDockerfile(s, buildArgs);
       dockerfileName = GENERATED;
@@ -159,22 +187,20 @@ const deployProject = async (data, log) => {
       if (s.startCommand) log(`Start command: ${s.startCommand}`);
     }
 
-    const imageTag = `devops-panel-${projectId}:${deploymentId}`;
     log(`Building Docker image: ${imageTag}`);
     await buildImage(contextDir, imageTag, dockerfileName, buildArgs, log);
+    imageBuilt = true;
     log('Image built successfully');
 
-    log('Stopping previous container if running...');
-    await stopOldContainer(projectId, log);
+    // The current version keeps serving while the new one starts on the idle slot
+    const started = await startOnInactiveSlot(
+      { projectId, slotState, imageTag, containerPort: s.containerPort, envVars }, log
+    );
 
-    log(`Starting container (host port ${port} → container port ${s.containerPort})...`);
-    const container = await runContainer(imageTag, projectId, port, s.containerPort, envVars);
-    await verifyHealthy(container, port, s.containerPort, log);
-
-    log(`Deployment complete — running on port ${port}`);
-    return { success: true, imageTag, port, containerPort: s.containerPort };
+    return { success: true, imageTag, port: started.port, containerPort: s.containerPort, slot: started.slot };
   } catch (err) {
     log(`Deployment failed: ${err.message}`);
+    if (imageBuilt) docker.getImage(imageTag).remove().catch(() => {}); // a failed version is never rolled back to
     throw err;
   } finally {
     try {
@@ -184,7 +210,38 @@ const deployProject = async (data, log) => {
   }
 };
 
-// Scripts start with "#!", so keep them executable
+// Start imageTag on the slot that is NOT serving traffic. Resolves only once the app answers HTTP.
+// On failure the new container is removed and the old version has been untouched the whole time.
+const startOnInactiveSlot = async ({ projectId, slotState, imageTag, containerPort, envVars }, log) => {
+  const target = otherSlot(slotState.activeSlot);
+  const t = slotInfo(projectId, slotState, target);
+
+  await removeContainer(t.name); // leftovers from an earlier failed attempt
+  log(`Starting the new version on port ${t.port} (the current version keeps serving)...`);
+  const container = await runContainer(imageTag, t.name, t.port, containerPort, envVars);
+  await verifyHealthy(container, t.port, containerPort, log);
+  return { slot: target, port: t.port };
+};
+
+// After traffic has switched, give in-flight requests time to finish, then remove the old container
+const retireSlot = async ({ projectId, slotState, slot }, log) => {
+  const { name } = slotInfo(projectId, slotState, slot);
+  try {
+    const exists = await docker.getContainer(name).inspect().then(() => true).catch(() => false);
+    if (!exists) return;
+    if (DRAIN_MS > 0) {
+      log(`Letting in-flight requests finish (${DRAIN_MS / 1000}s)...`);
+      await sleep(DRAIN_MS);
+    }
+    await removeContainer(name);
+    log('Previous version stopped');
+  } catch (err) {
+    log(`Warning: could not stop the previous version: ${err.message}`);
+  }
+};
+
+// Docker needs Unix permissions; Windows has none. Without this, directories end up non-searchable
+// inside the image, and a non-root user (USER node) cannot open them.
 const looksExecutable = (abs) => {
   try {
     const fd = fs.openSync(abs, 'r');
@@ -202,8 +259,6 @@ const buildImage = (contextDir, imageTag, dockerfile, buildArgs, log) =>
     const opts = { t: imageTag, dockerfile };
     if (Object.keys(buildArgs).length) opts.buildargs = JSON.stringify(buildArgs);
 
-    // Windows has no Unix permission bits, so without this every folder would be
-    // non-searchable inside the image and a non-root user (USER node) could not enter it.
     const context = tar.pack(contextDir, {
       entries: getAllFiles(contextDir),
       map: (header) => {
@@ -231,35 +286,20 @@ const buildImage = (contextDir, imageTag, dockerfile, buildArgs, log) =>
       );
     });
   });
-  
-const stopOldContainer = async (projectId, log) => {
-  try {
-    const container = docker.getContainer(`project-${projectId}`);
-    const info = await container.inspect();
-    if (info.State.Running) {
-      await container.stop();
-      log('Previous container stopped');
-    }
-    await container.remove();
-    log('Previous container removed');
-  } catch (err) {
-    if (err.statusCode !== 404) log(`Warning: ${err.message}`);
-  }
-};
 
-const runContainer = async (imageTag, projectId, port, containerPort, envVars) => {
+const runContainer = async (imageTag, name, hostPort, containerPort, envVars) => {
   const env = envVars.map(({ key, value }) => `${key}=${value}`);
   if (!env.some(e => e.startsWith('PORT='))) env.push(`PORT=${containerPort}`);
   const portKey = `${containerPort}/tcp`;
 
   const container = await docker.createContainer({
     Image: imageTag,
-    name: `project-${projectId}`,
+    name,
     Env: env,
     ExposedPorts: { [portKey]: {} },
     HostConfig: {
       // Bound to localhost only: apps are reachable through the proxy, not directly from the network
-      PortBindings: { [portKey]: [{ HostIp: '127.0.0.1', HostPort: String(port) }] },
+      PortBindings: { [portKey]: [{ HostIp: '127.0.0.1', HostPort: String(hostPort) }] },
       RestartPolicy: { Name: 'unless-stopped' },
       Memory: 512 * 1024 * 1024,
       NanoCpus: 500000000
@@ -337,4 +377,4 @@ const verifyHealthy = async (container, hostPort, containerPort, log) => {
 const getAllFiles = (dir) =>
   fs.readdirSync(dir).filter(item => item !== 'node_modules' && item !== '.git');
 
-module.exports = { deployProject, runContainer, verifyHealthy, docker };
+module.exports = { deployProject, startOnInactiveSlot, retireSlot, otherSlot, docker };

@@ -4,6 +4,8 @@ import api from '../lib/api';
 import Navbar from '../components/Navbar';
 import BuildSettingsCard from '../components/BuildSettingsCard';
 import { inputCls } from '../components/BuildSettings';
+import AutoDeployCard from '../components/AutoDeployCard';
+import DomainsCard from '../components/DomainsCard';
 import { parseDotenv } from '../lib/dotenv';
 
 const normKey = (k) => k.trim().toUpperCase().replace(/[^A-Z0-9_]/g, '_');
@@ -152,6 +154,8 @@ const ProjectSettings = () => {
         )}
 
         <BuildSettingsCard projectId={projectId} />
+        <AutoDeployCard projectId={projectId} />
+        <DomainsCard projectId={projectId} />
 
         <section className="bg-deck border border-gray-800 rounded-2xl p-6 space-y-4">
           <div>

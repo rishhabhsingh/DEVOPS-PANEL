@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { useParams, useSearchParams, Link } from 'react-router-dom';
+import { useParams, useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { io } from 'socket.io-client';
 import ReactMarkdown from 'react-markdown';
 import api from '../lib/api';
@@ -37,6 +37,7 @@ const Deployment = () => {
   const { deploymentId } = useParams();
   const [searchParams] = useSearchParams();
   const projectId = searchParams.get('projectId');
+  const navigate = useNavigate(); // hooks only work inside the component
 
   const [logs, setLogs] = useState([]);
   const [status, setStatus] = useState('connecting');
@@ -72,6 +73,9 @@ const Deployment = () => {
     socket.on('connect', () => socket.emit('watch:deployment', deploymentId));
     socket.on('log', (data) => {
       setLogs(prev => [...prev, data]);
+      if (data.type === 'log') {
+        setStatus(s => (s === 'superseded' || s === 'stopped' ? 'connected' : s));
+      }
       if (data.type === 'done') { setStatus('success'); fetchHistory(); }
       if (data.type === 'error') { setStatus('error'); fetchHistory(); }
     });
@@ -118,12 +122,10 @@ const Deployment = () => {
   };
 
   const handleRollback = async (dep) => {
-    if (!confirm(`Roll back to version ${dep.version}? The current version stops and this one starts.`)) return;
+    if (!confirm(`Roll back to version ${dep.version}? The current version keeps serving until this one is healthy.`)) return;
     try {
       await api.post('/deploy/rollback', { deploymentId: dep._id });
-      flash(`Rollback to version ${dep.version} queued. Statuses update in a few seconds.`);
-      setTimeout(fetchHistory, 4000);
-      setTimeout(fetchHistory, 10000);
+      navigate(`/deployment/${dep._id}?projectId=${projectId}`);
     } catch (err) {
       alert('Rollback failed: ' + (err.response?.data?.error || err.message));
     }
@@ -155,13 +157,19 @@ const Deployment = () => {
             <p className="text-gray-500 text-sm font-mono">{deploymentId}</p>
           </div>
           <div className="flex gap-2">
-            <Link to={`/project/${projectId}/settings`}
-                  className={`${smallBtn} bg-gray-800 hover:bg-gray-700 text-gray-200`}>
+            <Link
+              to={`/project/${projectId}/settings`}
+              className={`${smallBtn} bg-gray-800 hover:bg-gray-700 text-gray-200`}
+            >
               Settings
             </Link>
             {status === 'success' && liveUrl && (
-              <a href={liveUrl} target="_blank" rel="noreferrer"
-                 className={`${smallBtn} bg-moss/15 hover:bg-moss/25 text-moss`}>
+              <a
+                href={liveUrl}
+                target="_blank"
+                rel="noreferrer"
+                className={`${smallBtn} bg-moss/15 hover:bg-moss/25 text-moss`}
+              >
                 ↗ Open live app
               </a>
             )}
@@ -260,25 +268,37 @@ const Deployment = () => {
                       <div className="flex items-center gap-3">
                         <span className="text-white font-medium text-sm">Version {dep.version}</span>
                         <StatusBadge status={dep.status} />
+                        {dep.imageRemoved && <span className="text-xs text-gray-500">image removed</span>}
                       </div>
-                      <p className="text-gray-500 text-xs">{new Date(dep.createdAt).toLocaleString()}</p>
+                      <p className="text-gray-500 text-xs">
+                        {new Date(dep.createdAt).toLocaleString()}
+                        {dep.trigger === 'webhook' && ' · auto-deployed from a push'}
+                        {dep.commitHash && ` · ${dep.commitHash.slice(0, 7)}`}
+                        {dep.commitMessage && ` · ${dep.commitMessage}`}
+                      </p>
                     </div>
                     <div className="flex items-center gap-1">
                       {dep._id !== deploymentId && (
-                        <Link to={`/deployment/${dep._id}?projectId=${projectId}`}
-                              className={`${smallBtn} text-gray-300 hover:text-white hover:bg-gray-800`}>
+                        <Link
+                          to={`/deployment/${dep._id}?projectId=${projectId}`}
+                          className={`${smallBtn} text-gray-300 hover:text-white hover:bg-gray-800`}
+                        >
                           View logs
                         </Link>
                       )}
                       {dep.imageTag && !live && !inProgress && (
-                        <button onClick={() => handleRollback(dep)}
-                                className={`${smallBtn} bg-gray-800 hover:bg-gray-700 text-gray-200`}>
+                        <button
+                          onClick={() => handleRollback(dep)}
+                          className={`${smallBtn} bg-gray-800 hover:bg-gray-700 text-gray-200`}
+                        >
                           ↩ Rollback
                         </button>
                       )}
                       {!live && !inProgress && (
-                        <button onClick={() => handleDelete(dep)}
-                                className={`${smallBtn} text-coral hover:bg-coral/15`}>
+                        <button
+                          onClick={() => handleDelete(dep)}
+                          className={`${smallBtn} text-coral hover:bg-coral/15`}
+                        >
                           Delete
                         </button>
                       )}

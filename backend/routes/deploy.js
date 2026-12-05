@@ -1,21 +1,21 @@
 const express = require('express');
 const router = express.Router();
-const { Queue } = require('bullmq');
-const IORedis = require('ioredis');
-const CryptoJS = require('crypto-js');
 const mongoose = require('mongoose');
 const Project = require('../models/Project');
 const Deployment = require('../models/Deployment');
 const { requireAuth } = require('./repos');
 const { liveUrlFor } = require('../lib/liveUrl');
 const { docker } = require('../lib/docker');
-require('dotenv').config();
+const { deployQueue, decryptEnvVars } = require('../lib/queue');
+const { ensureAltPort } = require('../lib/ports');
+const { startDeployment, subscribeLogs } = require('../lib/deployService');
 
-const REDIS = { host: '127.0.0.1', port: 6379 };
-const deployQueue = new Queue('deployments', { connection: REDIS });
-
-const decrypt = (c) => CryptoJS.AES.decrypt(c, process.env.ENCRYPTION_KEY).toString(CryptoJS.enc.Utf8);
-const decryptEnvVars = (envVars = []) => envVars.map(ev => ({ key: ev.key, value: decrypt(ev.value) }));
+// "queued" or "building" records older than this are treated as abandoned (worker was probably offline)
+const inProgress = (projectId) => Deployment.exists({
+  projectId,
+  status: { $in: ['queued', 'building'] },
+  createdAt: { $gt: new Date(Date.now() - 15 * 60 * 1000) }
+});
 
 router.post('/', requireAuth, async (req, res) => {
   const { projectId } = req.body;
@@ -25,57 +25,16 @@ router.post('/', requireAuth, async (req, res) => {
   try {
     const project = await Project.findOne({ _id: projectId, userId: req.user._id });
     if (!project) return res.status(404).json({ error: 'Project not found' });
+    if (await inProgress(project._id)) {
+      return res.status(409).json({ error: 'A deployment is already in progress for this project.' });
+    }
 
-    project.status = 'deploying';
-    await project.save();
-
-    const version = (await Deployment.countDocuments({ projectId: project._id })) + 1;
-    const deployment = await Deployment.create({
-      projectId: project._id, userId: req.user._id, version, status: 'queued'
-    });
-    const deploymentId = deployment._id.toString();
-    const io = req.app.get('io');
-
-    // Subscribe BEFORE queueing so no early log line is missed
-    const subscriber = new IORedis(REDIS);
-    subscriber.on('error', (e) => console.error('Redis subscriber error:', e.message));
-    subscriber.subscribe(`logs:${deploymentId}`);
-    subscriber.on('message', (_channel, message) => {
-      try {
-        const data = JSON.parse(message);
-        io.to(`deployment:${deploymentId}`).emit('log', data);
-        if (data.type === 'done' || data.type === 'error') subscriber.quit().catch(() => {});
-      } catch (e) {
-        console.error('Log parse error:', e.message);
-      }
-    });
-    setTimeout(() => subscriber.quit().catch(() => {}), 30 * 60 * 1000); // safety net
-
-    await deployQueue.add('deploy', {
-      deploymentId,
-      projectId: project._id.toString(),
-      repoFullName: project.repoFullName,
-      branch: project.branch,
-      githubToken: decrypt(req.user.githubAccessToken),
-      port: project.port,
-      envVars: decryptEnvVars(project.envVars),
-      settings: {
-        rootDir: project.rootDir,
-        preset: project.preset,
-        installCommand: project.installCommand,
-        buildCommand: project.buildCommand,
-        startCommand: project.startCommand,
-        outputDir: project.outputDir,
-        containerPort: project.containerPort,
-        nodeVersion: project.nodeVersion
-      }
-    });
-
+    const deployment = await startDeployment({ project, user: req.user, io: req.app.get('io') });
     res.json({
       message: 'Deployment queued',
       deploymentId: deployment._id,
       projectId: project._id,
-      version,
+      version: deployment.version,
       status: 'queued'
     });
   } catch (err) {
@@ -106,7 +65,7 @@ router.get('/:projectId/history', requireAuth, async (req, res) => {
   try {
     const deployments = await Deployment.find({
       projectId: req.params.projectId, userId: req.user._id
-    }).sort({ createdAt: -1 });
+    }).select('-logs').sort({ createdAt: -1 });
     res.json({ deployments });
   } catch (err) {
     res.status(500).json({ error: 'Failed to fetch history' });
@@ -117,15 +76,23 @@ router.post('/rollback', requireAuth, async (req, res) => {
   try {
     const deployment = await Deployment.findOne({ _id: req.body.deploymentId, userId: req.user._id });
     if (!deployment) return res.status(404).json({ error: 'Deployment not found' });
-    if (!deployment.imageTag) return res.status(400).json({ error: 'This version has no saved image' });
-
+    if (!deployment.imageTag) {
+      return res.status(400).json({ error: 'The image for this version was removed, so it cannot be restored.' });
+    }
     const project = await Project.findById(deployment.projectId);
+    if (!project) return res.status(404).json({ error: 'Project not found' });
+    if (await inProgress(project._id)) {
+      return res.status(409).json({ error: 'A deployment is in progress. Try again when it finishes.' });
+    }
+
+    await ensureAltPort(project);
+    // Rollback progress streams to this version's log page
+    await subscribeLogs(req.app.get('io'), deployment._id.toString());
     await deployQueue.add('rollback', {
       deploymentId: deployment._id.toString(),
       projectId: project._id.toString(),
       imageTag: deployment.imageTag,
-      port: project.port,
-      containerPort: deployment.containerPort || 3000,
+      containerPort: deployment.containerPort || project.containerPort || 3000,
       envVars: decryptEnvVars(project.envVars)
     });
     res.json({ message: 'Rollback queued', targetVersion: deployment.version });
@@ -140,14 +107,12 @@ router.delete('/:deploymentId', requireAuth, async (req, res) => {
   try {
     const d = await Deployment.findOne({ _id: req.params.deploymentId, userId: req.user._id });
     if (!d) return res.status(404).json({ error: 'Version not found' });
-
     if (d.status === 'running') {
       return res.status(409).json({ error: 'This version is live. Stop the project or roll back to another version first.' });
     }
     if (['queued', 'building'].includes(d.status)) {
       return res.status(409).json({ error: 'This version is still building.' });
     }
-
     if (d.imageTag) {
       try {
         await docker.getImage(d.imageTag).remove();

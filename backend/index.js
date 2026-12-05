@@ -7,6 +7,8 @@ const { Server } = require('socket.io');
 const { startProxy } = require('./proxy');
 const importRoutes = require('./routes/import');
 const projectRoutes = require('./routes/projects');
+const webhookRoutes = require('./routes/webhooks');
+const systemRoutes = require('./routes/system');
 require('dotenv').config();
 
 const authRoutes = require('./routes/auth');
@@ -28,7 +30,7 @@ const io = new Server(httpServer, {
 });
 
 app.set('io', io);
-
+app.use('/webhooks', webhookRoutes);
 app.use(express.json());
 app.use(cookieParser());
 app.use(cors({
@@ -49,6 +51,7 @@ app.get('/health', (req, res) => {
     mongodb: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected'
   });
 });
+app.use('/system', systemRoutes);
 
 io.on('connection', (socket) => {
   console.log('Client connected:', socket.id);

@@ -46,6 +46,10 @@ const deploymentSchema = new mongoose.Schema({
 
   containerPort: { type: Number },
 
+  trigger: { type: String, enum: ['manual', 'webhook'], default: 'manual' },
+  commitMessage: String,
+  imageRemoved: Boolean,
+
   createdAt: { type: Date, default: Date.now },
 
 });
