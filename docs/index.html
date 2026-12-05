@@ -1,0 +1,687 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DevOps Panel: a deployment platform built from scratch</title>
+<meta name="description" content="A self-hosted deployment platform: connect a GitHub repo and it builds a Docker container, runs it with zero downtime, streams live logs, and rolls back in one click.">
+<meta property="og:title" content="DevOps Panel: a deployment platform built from scratch">
+<meta property="og:description" content="Queue-based builds, live logs, zero-downtime deploys, one-click rollback and AI build-failure analysis.">
+<meta name="theme-color" content="#0B1736">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22><rect x=%222%22 y=%228%22 width=%2228%22 height=%2216%22 rx=%223%22 fill=%22%23FF7A3D%22/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+<style>
+:root{
+  --sea:#0B1736; --deck:#13244F; --abyss:#070F26; --line:#2A3F73;
+  --ink:#EAF0FF; --soft:#BCC9E8; --mute:#9DB0DA; --faint:#6F83B5;
+  --cargo:#FF7A3D; --lagoon:#19C3B1; --sun:#FFC93C; --tide:#4C8DFF;
+  --coral:#FF4D6D; --moss:#5BE37D; --iris:#9B7BFF;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  margin:0; min-height:100vh;
+  font-family:'Bricolage Grotesque',system-ui,-apple-system,'Segoe UI',sans-serif;
+  font-size:17px; line-height:1.6; color:var(--ink);
+  background:
+    radial-gradient(900px 500px at 85% -8%, rgba(76,141,255,.30), transparent 60%),
+    radial-gradient(700px 500px at -10% 28%, rgba(155,123,255,.18), transparent 60%),
+    radial-gradient(800px 500px at 60% 108%, rgba(25,195,177,.15), transparent 60%),
+    var(--sea);
+  background-attachment:fixed;
+}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--sun); outline-offset:3px; border-radius:4px}
+.wrap{max-width:1100px; margin:0 auto; padding:0 24px}
+section{padding:72px 0}
+h1,h2,h3,h4{margin:0; font-weight:800; letter-spacing:-.02em; line-height:1.1}
+h2{font-size:clamp(1.8rem,3.6vw,2.5rem); margin-bottom:14px}
+p{margin:0 0 1em}
+.lead{color:var(--soft); font-size:1.12rem; max-width:36em}
+.ridges{
+  background-color:var(--c,var(--cargo));
+  background-image:repeating-linear-gradient(90deg, rgba(0,0,0,.26) 0 2px, transparent 2px 6px);
+}
+
+/* header */
+header .wrap{display:flex; align-items:center; justify-content:space-between; padding-top:22px; padding-bottom:22px}
+.brand{display:flex; align-items:center; gap:10px; font-weight:800; font-size:1.15rem; text-decoration:none}
+.brand i{display:block; width:28px; height:20px; border-radius:4px}
+.nav{display:flex; gap:22px; font-size:.95rem}
+.nav a{color:var(--soft); text-decoration:none}
+.nav a:hover{color:#fff}
+
+/* hero */
+.hero{padding:40px 0 80px}
+.hero .wrap{display:grid; grid-template-columns:1.1fr .9fr; gap:56px; align-items:center}
+h1{font-size:clamp(2.5rem,6vw,4.3rem); line-height:1.03; margin-bottom:22px}
+.btns{display:flex; flex-wrap:wrap; gap:12px; margin-top:28px}
+.btn{
+  display:inline-block; padding:13px 24px; border-radius:12px; font-weight:700; text-decoration:none;
+  border:2px solid var(--line); color:var(--ink); transition:filter .15s, border-color .15s;
+}
+.btn:hover{border-color:var(--mute)}
+.btn.primary{background:var(--cargo); border-color:var(--cargo); color:var(--sea)}
+.btn.primary:hover{filter:brightness(1.1)}
+.byline{margin-top:20px; color:var(--faint); font-size:.92rem}
+
+/* container stack: the live apps */
+.yard h2{font-size:1.05rem; letter-spacing:0; margin:0 0 4px; color:var(--soft); font-weight:600}
+.yard .hint{font-size:.85rem; color:var(--faint); margin:0 0 16px}
+.box{
+  position:relative; display:flex; align-items:center; min-height:92px; padding:0 18px;
+  margin-bottom:10px; border-radius:8px; text-decoration:none; color:#fff;
+  border-bottom:5px solid rgba(0,0,0,.30);
+  background-color:var(--c); background-image:repeating-linear-gradient(90deg, rgba(0,0,0,.22) 0 3px, transparent 3px 12px);
+  transition:transform .15s;
+}
+a.box:hover{transform:translateY(-3px)}
+.box:nth-of-type(2){margin-left:26px}
+.box:nth-of-type(3){margin-left:10px}
+.plate{background:rgba(7,15,38,.88); padding:9px 14px; border-radius:6px; max-width:100%}
+.plate b{display:block; font-size:1rem; line-height:1.25}
+.plate small{display:block; color:var(--mute); font-size:.8rem; line-height:1.35; margin-bottom:3px}
+.status{display:inline-flex; align-items:center; gap:7px; font-size:.8rem; color:var(--soft)}
+.status i{width:8px; height:8px; border-radius:50%; background:var(--sun); animation:pulse 1.2s ease-in-out infinite}
+.status[data-s=on] i{background:var(--moss); animation:none}
+.status[data-s=off] i{background:var(--faint); animation:none}
+@keyframes pulse{50%{opacity:.3}}
+.yard .foot{font-size:.82rem; color:var(--faint); margin:12px 0 0}
+
+/* demo / terminal */
+.tabs{display:flex; flex-wrap:wrap; gap:8px; margin:22px 0 14px}
+.tab{
+  font:inherit; font-weight:600; cursor:pointer; padding:9px 18px; border-radius:10px;
+  background:transparent; color:var(--soft); border:2px solid var(--line);
+}
+.tab[aria-selected=true]{background:var(--cargo); border-color:var(--cargo); color:var(--sea)}
+.tab:not([aria-selected=true]):hover{border-color:var(--mute); color:#fff}
+.video{aspect-ratio:16/9; width:100%; border:0; border-radius:12px; margin-bottom:22px; background:var(--abyss)}
+.term{background:var(--abyss); border:1px solid var(--line); border-radius:12px; overflow:hidden}
+.term-bar{display:flex; align-items:center; gap:8px; padding:12px 16px; background:var(--sea); border-bottom:1px solid var(--line)}
+.term-bar .d{width:12px; height:12px; border-radius:50%}
+.term-title{margin-left:8px; font:500 .8rem 'JetBrains Mono',ui-monospace,monospace; color:var(--mute); flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.pill{font-weight:700; font-size:.8rem; padding:3px 12px; border-radius:999px; background:rgba(157,176,218,.15); color:var(--mute)}
+.pill[data-s=run]{background:rgba(255,201,60,.15); color:var(--sun)}
+.pill[data-s=ok]{background:rgba(91,227,125,.15); color:var(--moss)}
+.pill[data-s=bad]{background:rgba(255,77,109,.15); color:var(--coral)}
+.term-body{height:390px; overflow:auto; padding:16px 18px; font:400 13.5px/1.65 'JetBrains Mono',ui-monospace,Consolas,monospace; color:var(--soft)}
+.ln{white-space:pre-wrap; word-break:break-word}
+.l-info{color:var(--tide)} .l-ok{color:var(--moss)} .l-bad{color:var(--coral)} .l-dim{color:var(--faint)}
+.tools{display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between; margin-top:12px}
+.caption{color:var(--faint); font-size:.88rem; margin:0; max-width:46em}
+.mini{
+  font:inherit; font-size:.88rem; font-weight:600; cursor:pointer; color:var(--soft);
+  background:transparent; border:2px solid var(--line); border-radius:8px; padding:6px 14px;
+}
+.mini:hover{color:#fff; border-color:var(--mute)}
+.ai{margin-top:20px; background:var(--deck); border:1px solid rgba(255,77,109,.45); border-radius:12px; padding:22px 24px}
+.ai[hidden]{display:none}
+.ai h3{font-size:1.15rem; margin-bottom:4px}
+.ai .by{color:var(--faint); font-size:.85rem; margin-bottom:14px}
+.ai h4{font-size:1rem; letter-spacing:0; margin:16px 0 4px; color:#fff}
+.ai p,.ai li{color:var(--soft); font-size:.97rem}
+.ai ol{margin:6px 0 0; padding-left:22px}
+.ai code{font:500 .85em 'JetBrains Mono',ui-monospace,monospace; background:rgba(0,0,0,.35); color:var(--moss); padding:1px 6px; border-radius:4px}
+.ai .note{margin:16px 0 0; font-size:.82rem; color:var(--faint)}
+
+/* what it does: a cargo manifest, not a card grid */
+.manifest{display:grid; grid-template-columns:repeat(2,1fr); gap:34px 56px; margin-top:34px}
+.item{position:relative; padding-left:30px}
+.item::before{
+  content:""; position:absolute; left:0; top:5px; bottom:5px; width:12px; border-radius:3px;
+  background-color:var(--c); background-image:repeating-linear-gradient(90deg, rgba(0,0,0,.26) 0 2px, transparent 2px 5px);
+}
+.item h3{font-size:1.2rem; margin-bottom:6px}
+.item p{color:var(--soft); margin:0; font-size:.98rem}
+
+/* architecture */
+.diagram{margin-top:30px; background:var(--deck); border:1px solid var(--line); border-radius:12px; padding:20px; overflow-x:auto}
+.diagram svg{display:block; width:100%; min-width:720px; height:auto}
+.node{fill:#0F1D44; stroke:#2A3F73; stroke-width:1.5}
+.n-t{fill:#EAF0FF; font:700 14px 'Bricolage Grotesque',system-ui,sans-serif}
+.n-s{fill:#9DB0DA; font:400 11.5px 'Bricolage Grotesque',system-ui,sans-serif}
+.edge{stroke:#9DB0DA; stroke-width:1.6; fill:none}
+.edge.dash{stroke-dasharray:5 5}
+.lbl{fill:#9DB0DA; font:500 12px 'Bricolage Grotesque',system-ui,sans-serif}
+.diagram-note{color:var(--faint); font-size:.88rem; margin:12px 0 0}
+.flow{list-style:none; margin:34px 0 0; padding:0; display:grid; grid-template-columns:repeat(3,1fr); gap:28px 36px; counter-reset:step}
+.flow li{counter-increment:step; padding-top:14px; border-top:3px solid var(--c)}
+.flow li::before{content:counter(step); display:block; font-weight:800; font-size:1.5rem; color:var(--c); line-height:1; margin-bottom:8px}
+.flow h3{font-size:1.1rem; margin-bottom:4px}
+.flow p{color:var(--soft); font-size:.95rem; margin:0}
+
+/* incident log + limits */
+.incidents{margin-top:30px; display:grid; gap:0}
+.incident{display:grid; grid-template-columns:minmax(0,.9fr) minmax(0,1.5fr); gap:8px 40px; padding:22px 0; border-top:1px solid var(--line)}
+.incident:last-child{border-bottom:1px solid var(--line)}
+.incident h3{font-size:1.1rem}
+.incident p{margin:0; color:var(--soft); font-size:.97rem}
+.limits{margin:26px 0 0; padding:0; list-style:none; display:grid; gap:14px; max-width:46em}
+.limits li{position:relative; padding-left:22px; color:var(--soft)}
+.limits li::before{content:""; position:absolute; left:0; top:.62em; width:10px; height:10px; border-radius:2px; background:var(--sun)}
+.limits b{color:#fff}
+.chips{display:flex; flex-wrap:wrap; gap:8px; margin-top:22px}
+.chip{display:inline-flex; align-items:center; gap:8px; padding:6px 14px; border:1px solid var(--line); border-radius:999px; font-size:.9rem; color:var(--soft); background:var(--deck)}
+.chip i{width:8px; height:8px; border-radius:50%}
+
+footer{border-top:1px solid var(--line); padding:34px 0 48px; color:var(--mute); font-size:.95rem}
+footer .wrap{display:flex; flex-wrap:wrap; gap:14px 32px; justify-content:space-between; align-items:center}
+footer a{color:var(--soft)}
+footer p{margin:0}
+
+@media (max-width:860px){
+  section{padding:56px 0}
+  .hero .wrap{grid-template-columns:1fr; gap:40px}
+  .manifest,.flow{grid-template-columns:1fr}
+  .incident{grid-template-columns:1fr}
+  .nav{gap:16px}
+  .term-body{height:340px; font-size:12.5px}
+}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *{animation:none !important; transition:none !important}
+}
+</style>
+</head>
+
+<body>
+<header>
+  <div class="wrap">
+    <a class="brand" href="#top"><i class="ridges" style="--c:#FF7A3D"></i>DevOps Panel</a>
+    <nav class="nav" aria-label="Page sections">
+      <a href="#demo">Demo</a>
+      <a href="#how">How it works</a>
+      <a href="#debugged">What broke</a>
+      <a id="repoLinkTop" href="#">Source</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <div class="wrap">
+      <div>
+        <h1>A deployment platform I built from scratch.</h1>
+        <p class="lead">Connect a GitHub repository and it builds a Docker container, starts it without downtime, gives it a URL, streams the build logs live, and rolls back in one click. When a build fails, it explains why.</p>
+        <div class="btns">
+          <a class="btn primary" href="#demo">Watch a deploy</a>
+          <a class="btn" id="repoLinkHero" href="#">Read the code</a>
+        </div>
+        <p class="byline">Built by <a id="profileLink" href="#">@rishhabhsingh</a>. Node, React, Docker, Redis, MongoDB.</p>
+      </div>
+
+      <div class="yard" aria-label="Apps served by the platform">
+        <h2>Apps served by the platform</h2>
+        <p class="hint">Each status is checked from your browser when you open this page.</p>
+        <div id="yard"></div>
+        <p class="foot">They run on my own machine, so they go offline when it does. Open one at a time, because they share a hostname.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="demo">
+    <div class="wrap">
+      <h2>Watch it work</h2>
+      <p class="lead">These are recordings of real deployments, replayed here. Nothing on this page can build or run anyone's code.</p>
+
+      <div id="videoSlot"></div>
+
+      <div class="tabs" role="tablist" aria-label="Choose a recorded deployment">
+        <button class="tab" role="tab" id="tab-ok" aria-selected="true" data-tab="ok">A successful deploy</button>
+        <button class="tab" role="tab" id="tab-fail" aria-selected="false" data-tab="fail">A failed build</button>
+      </div>
+
+      <div class="term" id="term">
+        <div class="term-bar">
+          <span class="d" style="background:var(--coral)"></span>
+          <span class="d" style="background:var(--sun)"></span>
+          <span class="d" style="background:var(--moss)"></span>
+          <span class="term-title" id="termTitle">build output</span>
+          <span class="pill" id="termPill" data-s="idle">ready</span>
+        </div>
+        <div class="term-body" id="termBody" role="log" aria-label="Recorded deployment log">
+          <noscript>The log replay needs JavaScript. The code and write-up are linked above.</noscript>
+        </div>
+      </div>
+
+      <div class="tools">
+        <p class="caption" id="caption"></p>
+        <div>
+          <button class="mini" id="replayBtn" type="button">Replay</button>
+          <button class="mini" id="skipBtn" type="button">Skip to the end</button>
+        </div>
+      </div>
+
+      <div class="ai" id="aiBox" hidden>
+        <h3>AI build failure analysis</h3>
+        <p class="by">Generated by an LLM from the log above, shown in the dashboard next to the failed deploy.</p>
+        <h4>What went wrong</h4>
+        <p>During the Docker build the command <code>npm install</code> failed. NPM tried to download a package called <code>nonexistent-package-xyz-999</code> (version ^1.0.0), but that package does not exist in the public npm registry. Because the install step returned a non-zero exit code, the whole build stopped and the deployment failed.</p>
+        <h4>Why it happened</h4>
+        <p>An entry in <code>package.json</code> references a package that is not published. Common reasons are a typo in the name or version, a package that was removed or renamed, or a private package with no registry configured.</p>
+        <h4>How to fix it</h4>
+        <ol>
+          <li>Search <code>package.json</code> for the bad dependency.</li>
+          <li>Correct the typo, swap in a real package, or remove the line.</li>
+          <li>Run <code>npm install</code> locally to confirm it succeeds and regenerate the lock file.</li>
+          <li>Commit, push, and deploy again.</li>
+        </ol>
+        <p class="note">Shortened. The full explanation also included the exact git commands.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="features">
+    <div class="wrap">
+      <h2>What it does</h2>
+      <p class="lead">The pieces a real deployment platform needs, each built and tested end to end.</p>
+      <div class="manifest">
+        <div class="item" style="--c:#FF7A3D">
+          <h3>Import a repo the way you would on Vercel</h3>
+          <p>Choose the branch and root directory, check the detected framework, edit the install, build and start commands and the port, and paste a whole .env file. Then deploy.</p>
+        </div>
+        <div class="item" style="--c:#19C3B1">
+          <h3>Zero-downtime deploys</h3>
+          <p>The new version starts on a spare port and has to answer HTTP before traffic moves to it. If it fails, the old version never stopped.</p>
+        </div>
+        <div class="item" style="--c:#FFC93C">
+          <h3>Live logs that survive a refresh</h3>
+          <p>The worker publishes every line to Redis and the API streams it to the browser over WebSockets. Lines are also saved, so a late or reloaded page still shows everything.</p>
+        </div>
+        <div class="item" style="--c:#4C8DFF">
+          <h3>One-click rollback</h3>
+          <p>Each deploy is an immutable image. Rolling back starts an older image through the same health check, and old images are cleaned up automatically.</p>
+        </div>
+        <div class="item" style="--c:#FF4D6D">
+          <h3>Encrypted environment variables</h3>
+          <p>Encrypted in the database, masked in the interface, and only decrypted when a deploy starts.</p>
+        </div>
+        <div class="item" style="--c:#9B7BFF">
+          <h3>Deploy on push, and help when it fails</h3>
+          <p>A GitHub webhook deploys when you push, and checks the signature first. A failed build gets a plain-English explanation and a suggested fix.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="how">
+    <div class="wrap">
+      <h2>How a deploy flows</h2>
+      <p class="lead">The API never builds anything. It queues a job and answers immediately, and a separate worker does the slow part.</p>
+
+      <div class="diagram">
+        <svg viewBox="0 0 900 300" role="img" aria-labelledby="dgT dgD">
+          <title id="dgT">System architecture</title>
+          <desc id="dgD">A build path from the React app through the API, queue and worker to Docker, and a serving path from a visitor through the public tunnel and reverse proxy to the app containers.</desc>
+          <defs>
+            <marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M2 1L8 5L2 9" fill="none" stroke="#9DB0DA" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </marker>
+          </defs>
+
+          <!-- build path -->
+          <g><rect class="node" x="20" y="70" width="140" height="56" rx="10"/><rect x="20" y="70" width="6" height="56" rx="3" fill="#4C8DFF"/><text class="n-t" x="38" y="94">React app</text><text class="n-s" x="38" y="112">dashboard UI</text></g>
+          <g><rect class="node" x="198" y="70" width="140" height="56" rx="10"/><rect x="198" y="70" width="6" height="56" rx="3" fill="#FF7A3D"/><text class="n-t" x="216" y="94">Express API</text><text class="n-s" x="216" y="112">auth and projects</text></g>
+          <g><rect class="node" x="376" y="70" width="140" height="56" rx="10"/><rect x="376" y="70" width="6" height="56" rx="3" fill="#FF4D6D"/><text class="n-t" x="394" y="94">BullMQ queue</text><text class="n-s" x="394" y="112">jobs in Redis</text></g>
+          <g><rect class="node" x="554" y="70" width="140" height="56" rx="10"/><rect x="554" y="70" width="6" height="56" rx="3" fill="#FFC93C"/><text class="n-t" x="572" y="94">Worker</text><text class="n-s" x="572" y="112">build and verify</text></g>
+          <g><rect class="node" x="732" y="70" width="140" height="56" rx="10"/><rect x="732" y="70" width="6" height="56" rx="3" fill="#19C3B1"/><text class="n-t" x="750" y="94">Docker engine</text><text class="n-s" x="750" y="112">images, containers</text></g>
+          <line class="edge" x1="160" y1="98" x2="195" y2="98" marker-end="url(#ah)"/>
+          <line class="edge" x1="338" y1="98" x2="373" y2="98" marker-end="url(#ah)"/>
+          <line class="edge" x1="516" y1="98" x2="551" y2="98" marker-end="url(#ah)"/>
+          <line class="edge" x1="694" y1="98" x2="729" y2="98" marker-end="url(#ah)"/>
+          <path class="edge dash" d="M624 70 C624 22 268 22 268 68" marker-end="url(#ah)"/>
+          <text class="lbl" x="446" y="30" text-anchor="middle">live logs: Redis pub/sub, then Socket.io</text>
+
+          <!-- serving path -->
+          <g><rect class="node" x="198" y="220" width="140" height="56" rx="10"/><rect x="198" y="220" width="6" height="56" rx="3" fill="#9B7BFF"/><text class="n-t" x="216" y="244">Visitor</text><text class="n-s" x="216" y="262">any browser</text></g>
+          <g><rect class="node" x="376" y="220" width="140" height="56" rx="10"/><rect x="376" y="220" width="6" height="56" rx="3" fill="#4C8DFF"/><text class="n-t" x="394" y="244">Funnel</text><text class="n-s" x="394" y="262">Tailscale, HTTPS</text></g>
+          <g><rect class="node" x="554" y="220" width="140" height="56" rx="10"/><rect x="554" y="220" width="6" height="56" rx="3" fill="#FF7A3D"/><text class="n-t" x="572" y="244">Reverse proxy</text><text class="n-s" x="572" y="262">routes by project</text></g>
+          <g><rect class="node" x="732" y="220" width="140" height="56" rx="10"/><rect x="732" y="220" width="6" height="56" rx="3" fill="#5BE37D"/><text class="n-t" x="750" y="244">App containers</text><text class="n-s" x="750" y="262">blue and green</text></g>
+          <line class="edge" x1="338" y1="248" x2="373" y2="248" marker-end="url(#ah)"/>
+          <line class="edge" x1="516" y1="248" x2="551" y2="248" marker-end="url(#ah)"/>
+          <line class="edge" x1="694" y1="248" x2="729" y2="248" marker-end="url(#ah)"/>
+          <line class="edge dash" x1="802" y1="128" x2="802" y2="216" marker-end="url(#ah)"/>
+          <text class="lbl" x="814" y="176">runs the apps</text>
+        </svg>
+      </div>
+      <p class="diagram-note">MongoDB Atlas stores users, projects, deployments and saved logs. The same Funnel also carries GitHub's push webhooks to the API.</p>
+
+      <ol class="flow">
+        <li style="--c:#FF7A3D"><h3>Import</h3><p>The settings you choose are saved on the project: branch, root directory, commands, port and environment variables.</p></li>
+        <li style="--c:#FF4D6D"><h3>Queue</h3><p>The API creates a deployment record, puts a job in Redis and responds at once, so it stays fast during long builds.</p></li>
+        <li style="--c:#FFC93C"><h3>Build</h3><p>The worker clones the repo and builds an image from the repo's own Dockerfile, or one it generates for the detected framework.</p></li>
+        <li style="--c:#19C3B1"><h3>Start</h3><p>The new container starts on the idle port, with CPU and memory limits, while the current version keeps serving.</p></li>
+        <li style="--c:#4C8DFF"><h3>Check</h3><p>The worker waits until the app answers HTTP. If it crashes or stays silent, the deploy fails and shows the app's own last output.</p></li>
+        <li style="--c:#5BE37D"><h3>Switch</h3><p>The proxy now points at the new port. The old container drains for a few seconds, then stops.</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="debugged">
+    <div class="wrap">
+      <h2>What broke, and how I found out why</h2>
+      <p class="lead">The interesting engineering was in the failures.</p>
+      <div class="incidents">
+        <div class="incident">
+          <h3>A missing-module error for a file that existed</h3>
+          <p>A container crashed with "Cannot find module" on a file I could see in the repo. Listing the image's folders showed "permission denied": building from Windows gave every directory a mode with no execute bit, so a non-root user could not open them. I now normalize file modes in the build context.</p>
+        </div>
+        <div class="incident">
+          <h3>A GitHub token in a build log</h3>
+          <p>Git echoes the clone URL, token included, when it fails, and I was forwarding that error to the browser. Every log line is now scrubbed of tokens and terminal color codes before it is saved or sent, and I revoked the leaked token.</p>
+        </div>
+        <div class="incident">
+          <h3>A deploy that looked green and was crashing</h3>
+          <p>The platform marked a deploy successful as soon as the container started. I added a readiness check that waits for the app to answer HTTP, and shows the app's last output when it does not.</p>
+        </div>
+        <div class="incident">
+          <h3>Three apps showing the same website</h3>
+          <p>Over one shared tunnel address, the browser cached one app's page and reused it for the others. The proxy now marks every response as varying by the project cookie and sends no-cache.</p>
+        </div>
+        <div class="incident">
+          <h3>Logs missed by a late page</h3>
+          <p>Redis pub/sub is fire-and-forget, so a browser that joined after the build started missed lines. Logs are now also saved to the database and loaded when the page opens.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="limits">
+    <div class="wrap">
+      <h2>What it is not, yet</h2>
+      <p class="lead">Knowing the limits is part of the design.</p>
+      <ul class="limits">
+        <li><b>It is not open to the public.</b> The worker controls the Docker daemon, which is root-equivalent on the host, and running strangers' code on a personal laptop would be unsafe. A public launch would need isolated networks, build limits, quotas and the dashboard on a separate domain.</li>
+        <li><b>It runs on one machine.</b> The apps above go offline when my laptop does. Live demos are available on request.</li>
+        <li><b>Secrets pass through Redis</b> in the job payload, and the encryption uses a passphrase. In production the worker would fetch secrets itself and use authenticated encryption with a managed key.</li>
+        <li><b>Apps share one hostname</b> over the free tunnel, so they share browser cookies. A wildcard domain would give each app its own origin.</li>
+      </ul>
+      <div class="chips" id="chips"></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>DevOps Panel is a portfolio project. The code, README and write-ups are in the repository.</p>
+    <p><a id="repoLinkFoot" href="#">Source code</a><span id="linkedinSlot"></span></p>
+  </div>
+</footer>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ───────── edit these ───────── */
+  var CONFIG = {
+    repoUrl: 'https://github.com/rishhabhsingh/DEVOPS-PANEL/tree/master',
+    profileUrl: 'https://github.com/rishhabhsingh',
+    linkedinUrl: '',      // optional, for example 'https://www.linkedin.com/in/your-name'
+    videoEmbedUrl: '',    // for example 'https://www.youtube.com/embed/VIDEO_ID'. Leave empty to hide the video.
+    // Remove an entry to stop listing it. Each URL is opened in a new tab and pinged for its status.
+    liveApps: [
+      { name: 'Banking ledger system', note: 'Express and MongoDB transactions', color: '#FF7A3D',
+        url: 'https://rishabh-desktop.tailcdb4a6.ts.net/_p/banking-system-with-ledger-architecture-1791980082182' },
+      { name: 'PocketPal', note: 'Another repo, deployed by the panel', color: '#19C3B1',
+        url: 'https://rishabh-desktop.tailcdb4a6.ts.net/_p/pocketpal-112f' },
+      { name: 'Rollback demo', note: 'Used to test one-click rollback', color: '#FFC93C',
+        url: 'https://rishabh-desktop.tailcdb4a6.ts.net/_p/rollback-test-1796202960060' }
+    ]
+  };
+
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var $ = function (id) { return document.getElementById(id); };
+
+  /* links */
+  ['repoLinkTop', 'repoLinkHero', 'repoLinkFoot'].forEach(function (id) { $(id).href = CONFIG.repoUrl; });
+  $('profileLink').href = CONFIG.profileUrl;
+  if (CONFIG.linkedinUrl) {
+    var a = document.createElement('a');
+    a.href = CONFIG.linkedinUrl; a.textContent = 'LinkedIn'; a.rel = 'noopener';
+    $('linkedinSlot').appendChild(document.createTextNode('  '));
+    $('linkedinSlot').appendChild(a);
+  }
+
+  /* optional demo video */
+  if (CONFIG.videoEmbedUrl) {
+    var f = document.createElement('iframe');
+    f.className = 'video'; f.src = CONFIG.videoEmbedUrl; f.title = 'Demo video';
+    f.loading = 'lazy'; f.allowFullscreen = true;
+    f.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture';
+    $('videoSlot').appendChild(f);
+  }
+
+  /* stack of containers = the live apps, each with a status check */
+  function ping(url) {
+    var ctrl = new AbortController();
+    var timer = setTimeout(function () { ctrl.abort(); }, 7000);
+    return fetch(url, { mode: 'no-cors', cache: 'no-store', signal: ctrl.signal })
+      .then(function () { return true; })
+      .catch(function () { return false; })
+      .then(function (ok) { clearTimeout(timer); return ok; });
+  }
+
+  var yard = $('yard');
+  var apps = CONFIG.liveApps.length ? CONFIG.liveApps
+    : [{ name: 'Live demos on request', note: 'They run on my machine', color: '#FF7A3D', url: '' }];
+
+  apps.forEach(function (app) {
+    var box = document.createElement(app.url ? 'a' : 'div');
+    box.className = 'box';
+    box.style.setProperty('--c', app.color);
+    if (app.url) { box.href = app.url; box.target = '_blank'; box.rel = 'noopener'; }
+
+    var plate = document.createElement('div'); plate.className = 'plate';
+    var name = document.createElement('b'); name.textContent = app.name;
+    var note = document.createElement('small'); note.textContent = app.note;
+    plate.appendChild(name); plate.appendChild(note);
+
+    if (app.url) {
+      var st = document.createElement('span'); st.className = 'status'; st.dataset.s = 'check';
+      st.innerHTML = '<i></i><span class="t">checking</span>';
+      plate.appendChild(st);
+      ping(app.url).then(function (ok) {
+        st.dataset.s = ok ? 'on' : 'off';
+        st.querySelector('.t').textContent = ok ? 'online now' : 'offline right now';
+      });
+    }
+    box.appendChild(plate);
+    yard.appendChild(box);
+  });
+
+  /* ───────── recorded deployments, replayed ───────── */
+  var TABS = {
+    ok: {
+      title: 'Banking ledger app: deploy',
+      caption: 'Recorded from a real deploy of my banking app. It predates zero-downtime deploys, so the old-container step differs from today.',
+      end: 'ok', endText: 'success', analysis: false,
+      lines: [
+        'Cloning repository...',
+        'Cloned rishhabhsingh/Banking-System-with-Ledger-Architecture (main)',
+        'Root directory: ./',
+        'Preset: dockerfile',
+        'Using the Dockerfile from your repository',
+        'Building Docker image: devops-panel-6acf7232004284038e9a70a2:6b1153ae0026556b17fb7806',
+        'Step 1/17 : FROM node:22-alpine AS web',
+        '---> 1314fb30ec37',
+        'Step 2/17 : WORKDIR /web',
+        '---> Using cache',
+        '---> 5f171052ee97',
+        'Step 3/17 : COPY frontend/package*.json ./',
+        '---> Using cache',
+        '---> 473fdf7e6916',
+        'Step 4/17 : RUN npm ci',
+        '---> Using cache',
+        '---> c1416a3a1f85',
+        'Step 5/17 : COPY frontend/ ./',
+        '---> Using cache',
+        '---> fbe7e7702ace',
+        'Step 6/17 : RUN npm run build',
+        '---> Using cache',
+        '---> 4bb43944a2b9',
+        'Step 7/17 : FROM node:22-alpine',
+        '---> 1314fb30ec37',
+        'Step 8/17 : ENV NODE_ENV=production',
+        '---> Using cache',
+        '---> bbdf3ea8defe',
+        'Step 9/17 : WORKDIR /app',
+        '---> Using cache',
+        '---> eba2cf9a6b1a',
+        'Step 10/17 : COPY backend/package*.json ./',
+        '---> Using cache',
+        '---> 187d20db54b4',
+        'Step 11/17 : RUN npm ci --omit=dev',
+        '---> Using cache',
+        '---> ad0927a4334a',
+        'Step 12/17 : COPY backend/ ./',
+        '---> Using cache',
+        '---> 01ec811ed5e7',
+        'Step 13/17 : COPY --from=web /web/dist ./public',
+        '---> Using cache',
+        '---> fb4f06368f48',
+        'Step 14/17 : USER node',
+        '---> Using cache',
+        '---> 5686d433aa4f',
+        'Step 15/17 : EXPOSE 3000',
+        '---> Using cache',
+        '---> 472a24dc5940',
+        'Step 16/17 : HEALTHCHECK --interval=30s --timeout=3s --start-period=20s CMD wget -qO- http://127.0.0.1:3000/api/health || exit 1',
+        '---> Using cache',
+        '---> 4ae63ef298cb',
+        'Step 17/17 : CMD ["node", "server.js"]',
+        '---> Using cache',
+        '---> 7e12a30b350c',
+        'Successfully built 7e12a30b350c',
+        'Successfully tagged devops-panel-6acf7232004284038e9a70a2:6b1153ae0026556b17fb7806',
+        'Image built successfully',
+        'Stopping previous container if running...',
+        'Starting container (host port 4006 → container port 3000)...',
+        'Waiting for the app to respond...',
+        'App is responding ✓',
+        'Deployment complete — running on port 4006',
+        'Build directory cleaned up'
+      ]
+    },
+    fail: {
+      title: 'test-fail: deploy',
+      caption: 'A deliberately broken repo: it depends on a package that does not exist. The build stops, and the platform asks an LLM what went wrong.',
+      end: 'bad', endText: 'failed', analysis: true,
+      lines: [
+        'Cloning repository...',
+        'Cloned rishhabhsingh/test-fail (main)',
+        'Root directory: ./',
+        'Preset: node',
+        'Generated a Dockerfile for this preset',
+        'Building Docker image: devops-panel-6acf72bd004284038e9a70a4:6b1149070026556b17fb7584',
+        'Step 1/8 : FROM node:20-alpine',
+        '---> fb4cd12c85ee',
+        'Step 2/8 : WORKDIR /app',
+        '---> Using cache',
+        '---> 841031a1a5e4',
+        'Step 3/8 : COPY package*.json ./',
+        '---> Using cache',
+        '---> 06c35abc1212',
+        'Step 4/8 : RUN npm install',
+        '---> Running in defc9f433999',
+        'npm error code E404 npm error 404 Not Found - GET https://registry.npmjs.org/nonexistent-package-xyz-999 - Not found npm error 404',
+        "npm error 404 'nonexistent-package-xyz-999@^1.0.0' is not in this registry.",
+        'npm error 404 npm error 404 Note that you can also install from a npm error 404 tarball, folder, http url, or git url.',
+        'npm notice npm notice New major version of npm available! 10.8.2 -> 12.2.3 npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3 npm notice To update run: npm install -g npm@12.2.3 npm notice npm error A complete log of this run can be found in: /root/.npm/_logs/2026-12-03T10_48_41_925Z-debug-0.log',
+        "Deployment failed: The command '/bin/sh -c npm install' returned a non-zero code: 1",
+        'Build directory cleaned up'
+      ]
+    }
+  };
+
+  function lineClass(m) {
+    var s = m.toLowerCase();
+    if (/^--->/.test(s) || /^npm notice/.test(s)) return 'l-dim';
+    if (/error|failed|e404/.test(s)) return 'l-bad';
+    if (/✓|success|complete|responding/.test(s)) return 'l-ok';
+    if (/^step \d|building|cloning|cloned|preset|using the dockerfile|root directory|generated/.test(s)) return 'l-info';
+    return '';
+  }
+
+  var body = $('termBody'), pill = $('termPill'), ai = $('aiBox');
+  var current = 'ok', timer = null, token = 0, started = false;
+
+  function setPill(state, text) { pill.dataset.s = state; pill.textContent = text; }
+  function addLine(msg) {
+    var d = document.createElement('div');
+    d.className = 'ln ' + lineClass(msg);
+    d.textContent = msg;
+    body.appendChild(d);
+    body.scrollTop = body.scrollHeight;
+  }
+  function stop() { clearTimeout(timer); token++; }
+  function reset() {
+    var t = TABS[current];
+    body.textContent = '';
+    ai.hidden = true;
+    $('termTitle').textContent = t.title;
+    $('caption').textContent = t.caption;
+  }
+  function finish() {
+    var t = TABS[current];
+    setPill(t.end, t.endText);
+    ai.hidden = !t.analysis;
+  }
+  function play() {
+    stop();
+    var mine = token, t = TABS[current], i = 0;
+    reset();
+    setPill('run', 'building');
+    if (reduce) { t.lines.forEach(addLine); finish(); return; }
+    var delay = Math.max(25, Math.min(140, 3600 / t.lines.length));
+    (function tick() {
+      if (mine !== token) return;
+      if (i < t.lines.length) { addLine(t.lines[i++]); timer = setTimeout(tick, delay); }
+      else finish();
+    })();
+  }
+  function skip() {
+    stop(); reset();
+    TABS[current].lines.forEach(addLine);
+    finish();
+  }
+
+  document.querySelectorAll('.tab').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      current = btn.dataset.tab;
+      document.querySelectorAll('.tab').forEach(function (b) {
+        b.setAttribute('aria-selected', b === btn ? 'true' : 'false');
+      });
+      started = true;
+      play();
+    });
+  });
+  $('replayBtn').addEventListener('click', function () { started = true; play(); });
+  $('skipBtn').addEventListener('click', function () { started = true; skip(); });
+
+  reset();
+  if ('IntersectionObserver' in window) {
+    var io = new IntersectionObserver(function (entries) {
+      if (entries[0].isIntersecting && !started) { started = true; play(); io.disconnect(); }
+    }, { threshold: 0.35 });
+    io.observe($('term'));
+  } else {
+    started = true; play();
+  }
+
+  /* stack chips */
+  [['React', '#4C8DFF'], ['Node.js', '#5BE37D'], ['Express', '#BCC9E8'], ['Socket.io', '#FFC93C'],
+   ['BullMQ', '#FF4D6D'], ['Redis', '#FF7A3D'], ['MongoDB', '#19C3B1'], ['Docker', '#4C8DFF'],
+   ['Tailscale Funnel', '#9B7BFF']].forEach(function (c) {
+    var s = document.createElement('span'); s.className = 'chip';
+    var dot = document.createElement('i'); dot.style.background = c[1];
+    s.appendChild(dot); s.appendChild(document.createTextNode(c[0]));
+    $('chips').appendChild(s);
+  });
+})();
+</script>
+</body>
+</html>
